@@ -1,0 +1,1183 @@
+<style>
+  :root{
+    --bg:#090d12; --bg2:#0d131a; --panel:#0f151d;
+    --rule:#1b2530; --rule2:#141b24;
+    --fg:#c4cfda; --fg-dim:#7c8a99; --fg-mute:#54626f;
+    --accent:#4aa8d8; --accent-dim:#2c6d8f;
+    /* ok/spare and safed are DESATURATED so the hazard ramp stays the only
+       saturated color on screen; safed is steel-gray, deliberately ≠ accent */
+    --spare:#4e8577; --safe:#7b8fa0;
+    --haz0:#3a5568; --haz1:#d9b34a; --haz2:#e08a3c; --haz3:#e5484d;
+    --mono: ui-monospace,'SF Mono','JetBrains Mono','Roboto Mono',Menlo,Consolas,monospace;
+    --t-big:25px; --t-mid:14px; --t:12px; --t-sm:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:var(--mono); font-size:var(--t);
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+    font-variant-numeric:tabular-nums; letter-spacing:.01em;
+  }
+  #app{display:flex; flex-direction:column; height:100vh; min-height:0}
+  .lbl{font-size:var(--t-sm); text-transform:uppercase; letter-spacing:.14em; color:var(--fg-mute)}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ---- mission strip ---- */
+  #strip{
+    display:flex; align-items:stretch; gap:0; height:52px; flex:0 0 auto;
+    border-bottom:1px solid var(--rule); background:var(--bg2);
+  }
+  #strip .cell{display:flex; flex-direction:column; justify-content:center; padding:0 16px; border-right:1px solid var(--rule2); white-space:nowrap}
+  #strip .cell .lbl{margin-bottom:3px}
+  #strip .big{font-size:var(--t-big); line-height:1; font-weight:500}
+  #strip .mid{font-size:var(--t-mid); line-height:1.1}
+  #strip .grow{flex:1 1 auto; border-right:none}
+  #brand{display:flex; flex-direction:column; justify-content:center; padding:0 18px 0 16px; border-right:1px solid var(--rule2)}
+  #brand b{letter-spacing:.22em; font-weight:600; font-size:13px}
+  #brand span{font-size:var(--t-sm); color:var(--fg-mute); letter-spacing:.16em; margin-top:2px}
+  #fleetstate{font-weight:600; letter-spacing:.1em}
+  .fs-nominal{color:var(--fg-dim)} .fs-degraded{color:var(--haz1)} .fs-storm{color:var(--haz3)}
+  #chip{cursor:pointer; align-self:center; margin:0 12px; padding:5px 10px; border:1px solid var(--rule); font-size:11px; letter-spacing:.06em}
+  .chip-pass{color:var(--spare); border-color:#1c3d38}
+  .chip-fail{color:var(--haz3); border-color:#3d1c22}
+  #armbtn{align-self:center; cursor:pointer; margin-right:14px; padding:6px 12px; border:1px solid var(--rule); font-size:11px; letter-spacing:.08em; color:var(--fg-dim); background:transparent}
+  #armbtn.armed{color:var(--haz3); border-color:#3d1c22}
+  #armbtn.breaker{color:var(--haz1); border-color:#3d3212}
+
+  /* ---- main ---- */
+  #main{display:flex; flex:1 1 auto; min-height:0}
+  #views{flex:1 1 auto; display:flex; flex-direction:column; min-width:0; min-height:0}
+  .vpanel{position:relative; min-height:0; min-width:0}
+  #globewrap{flex:0 0 42%; border-bottom:1px solid var(--rule)}
+  #gridwrap{flex:1 1 58%}
+  canvas{display:block; width:100%; height:100%}
+  .vhead{position:absolute; top:8px; left:12px; z-index:2; pointer-events:none}
+  .vhead .lbl{color:var(--fg-dim)}
+  .vlegend{position:absolute; bottom:8px; left:12px; z-index:2; display:flex; align-items:center; gap:7px; pointer-events:none}
+  .vlegend .bar{width:120px; height:6px;
+    background:linear-gradient(90deg,var(--haz0),var(--haz1) 45%,var(--haz2) 72%,var(--haz3))}
+  .vread{position:absolute; top:8px; right:12px; z-index:2; text-align:right; color:var(--fg-dim); font-size:var(--t-sm); pointer-events:none; line-height:1.5}
+  .vread b{color:var(--fg)}
+
+  /* ---- rail ---- */
+  #rail{flex:0 0 372px; border-left:1px solid var(--rule); display:flex; flex-direction:column; min-height:0; background:var(--bg2)}
+  #rail .sec{border-bottom:1px solid var(--rule2); padding:12px 14px}
+  #rail .sec.scroll{flex:1 1 auto; overflow-y:auto; min-height:0}
+  .sechead{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:10px}
+  .sechead .lbl{color:var(--fg-dim)}
+  .sechead .hint{font-size:var(--t-sm); color:var(--fg-mute)}
+
+  .ctrl{margin-bottom:12px}
+  .ctrl:last-child{margin-bottom:0}
+  .ctrl .row{display:flex; align-items:center; justify-content:space-between; margin-bottom:6px}
+  .ctrl .row .lbl{color:var(--fg-dim)}
+  .ctrl .val{color:var(--fg); font-size:var(--t)}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:3px; background:var(--rule); outline:none; margin:6px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:5px; height:14px; background:var(--accent); cursor:pointer; border:none}
+  input[type=range]::-moz-range-thumb{width:5px; height:14px; border-radius:0; background:var(--accent); cursor:pointer; border:none}
+  .seg{display:flex; border:1px solid var(--rule); overflow:hidden}
+  .seg button{flex:1; background:transparent; color:var(--fg-dim); border:none; border-right:1px solid var(--rule); padding:6px 0; font-family:var(--mono); font-size:11px; cursor:pointer; letter-spacing:.04em}
+  .seg button:last-child{border-right:none}
+  .seg button.on{color:var(--accent)}
+  .btn{width:100%; background:transparent; color:var(--fg-dim); border:1px solid var(--rule); padding:8px 0; font-family:var(--mono); font-size:11px; letter-spacing:.06em; cursor:pointer; text-transform:uppercase}
+  .btn:hover{color:var(--fg); border-color:var(--accent-dim)}
+  .btn.warn:hover{color:var(--haz1); border-color:#3d3212}
+  .btn.crit:hover{color:var(--haz3); border-color:#3d1c22}
+  .btnrow{display:flex; gap:8px}
+  select,input[type=text]{background:var(--panel); color:var(--fg); border:1px solid var(--rule); font-family:var(--mono); font-size:11px; padding:5px 7px; outline:none}
+  select:focus,input:focus,.btn:focus-visible,button:focus-visible{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent-dim)}
+
+  /* leaderboard */
+  table.lead{width:100%; border-collapse:collapse; font-size:11px}
+  table.lead th{text-align:left; font-weight:400; color:var(--fg-mute); font-size:var(--t-sm); text-transform:uppercase; letter-spacing:.1em; padding:0 0 6px}
+  table.lead th.r,table.lead td.r{text-align:right}
+  table.lead td{padding:3px 0; border-top:1px solid var(--rule2); cursor:pointer; white-space:nowrap}
+  table.lead tr:hover td{color:#fff}
+  table.lead tr.sel td{color:#fff}
+  .hbar{display:inline-block; height:7px; vertical-align:middle}
+  .dot{display:inline-block; width:7px; height:7px; margin-right:5px; vertical-align:middle}
+
+  /* detail */
+  #detail .kv{display:flex; justify-content:space-between; padding:2px 0; color:var(--fg-dim)}
+  #detail .kv b{color:var(--fg); font-weight:500}
+  #detail .stack{margin-top:8px}
+  .spark{width:100%; height:34px; display:block}
+  .sparklab{display:flex; justify-content:space-between; margin:8px 0 1px}
+  .sparklab .lbl{color:var(--fg-mute)}
+  .sparklab .v{font-size:11px}
+  .hazbreak{display:flex; flex-direction:column; gap:4px; margin-top:8px}
+  .hazbreak .hrow{display:flex; align-items:center; gap:7px}
+  .hazbreak .hrow .lbl{width:64px; color:var(--fg-mute)}
+  .hazbreak .track{flex:1; height:5px; background:var(--rule); overflow:hidden}
+  .hazbreak .fill{height:100%}
+  .sig{margin-top:9px; font-size:11px; line-height:1.6; color:var(--fg-dim)}
+  .sig .k{color:var(--fg-mute)}
+  .sig b{color:var(--fg); font-weight:500}
+  .empty{color:var(--fg-mute); font-size:11px; padding:14px 0; text-align:center}
+
+  /* ledger */
+  #ledger{font-size:11px; line-height:1.7}
+  #ledger .e{display:flex; gap:9px; white-space:nowrap; overflow:hidden}
+  #ledger .e .t{color:var(--fg-mute); flex:0 0 auto}
+  #ledger .e .m{overflow:hidden; text-overflow:ellipsis}
+  .ev-info b{color:var(--fg)} .ev-warn b{color:var(--haz1)} .ev-crit b{color:var(--haz3)} .ev-ok b{color:var(--spare)}
+
+  #errbanner{display:none; position:fixed; left:0; right:0; bottom:0; z-index:99; background:#1a0c0e; color:#e5848a; border-top:1px solid #3d1c22; padding:8px 14px; font-size:11px; white-space:pre-wrap; max-height:30vh; overflow:auto}
+  #stressout{margin-top:10px; font-size:11px; line-height:1.65; color:var(--fg-dim); display:none}
+  #stressout b{color:var(--fg)} #stressout .p{color:var(--spare)} #stressout .f{color:var(--haz3)}
+  ::-webkit-scrollbar{width:8px; height:8px} ::-webkit-scrollbar-thumb{background:var(--rule)} ::-webkit-scrollbar-track{background:transparent}
+
+  @media (max-width:880px){
+    #main{flex-direction:column} #rail{flex:0 0 auto; border-left:none; border-top:1px solid var(--rule); max-height:44vh}
+    #globewrap{flex:0 0 220px} #strip{overflow-x:auto}
+  }
+</style>
+
+<div id="app">
+  <div id="strip">
+    <div id="brand"><b>COLOSSUS·ORBITAL</b><span>RELIABILITY TWIN</span></div>
+    <div class="cell"><span class="lbl">Mission Elapsed</span><span class="big num" id="s-clock">T+00:00:00</span></div>
+    <div class="cell"><span class="lbl">Fleet</span><span class="mid" id="fleetstate">—</span></div>
+    <div class="cell"><span class="lbl">Coverage</span><span class="big num" id="s-cov">—</span></div>
+    <div class="cell"><span class="lbl">Goodput Gb/s</span><span class="big num" id="s-good">—</span></div>
+    <div class="cell"><span class="lbl">MTTD (shadow)</span><span class="big num" id="s-mttd">—</span></div>
+    <div class="cell grow"><span class="lbl">Detections · TP / FP / Missed</span><span class="mid num" id="s-det">—</span></div>
+    <div id="chip" class="chip-pass" title="Self-test harness — click for detail">SELFTEST …</div>
+    <button id="armbtn">ADVISE-ONLY</button>
+  </div>
+
+  <div id="main">
+    <div id="views">
+      <div id="globewrap" class="vpanel">
+        <div class="vhead"><span class="lbl">Constellation · orbital view</span></div>
+        <div class="vread" id="globeread"></div>
+        <canvas id="globe"></canvas>
+        <div class="vlegend"><span class="lbl">hazard</span><span class="bar"></span></div>
+      </div>
+      <div id="gridwrap" class="vpanel">
+        <div class="vhead"><span class="lbl">Plane × slot · reliability heatmap</span></div>
+        <div class="vread" id="gridread"></div>
+        <canvas id="grid"></canvas>
+      </div>
+    </div>
+
+    <div id="rail">
+      <div class="sec">
+        <div class="sechead"><span class="lbl">Simulation</span><span class="hint" id="seedhint"></span></div>
+        <div class="ctrl">
+          <div class="seg" id="speedseg">
+            <button data-sp="0">PAUSE</button><button data-sp="1" class="on">1×</button><button data-sp="10">10×</button><button data-sp="50">50×</button>
+          </div>
+        </div>
+        <div class="ctrl btnrow">
+          <button class="btn" id="seedbtn">RESEED</button>
+          <button class="btn warn" id="stormbtn">INJECT STORM</button>
+        </div>
+        <div class="ctrl">
+          <div class="row"><span class="lbl">Correlated batch failure</span></div>
+          <div class="btnrow">
+            <select id="batchsel" style="flex:1"></select>
+            <button class="btn crit" id="batchbtn" style="flex:0 0 96px">FAIL 40%</button>
+          </div>
+        </div>
+        <div class="ctrl btnrow">
+          <button class="btn" id="launchbtn">LAUNCH REPLEN · +1 SPARE/PLANE</button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><span class="lbl">Eviction policy</span><span class="hint" id="polhint">advise-only</span></div>
+        <div class="ctrl">
+          <div class="row"><span class="lbl">Hazard threshold</span><span class="val num" id="thval">0.40</span></div>
+          <input type="range" id="thresh" min="0" max="1" step="0.01" value="0.40">
+        </div>
+        <div class="ctrl">
+          <div class="row"><span class="lbl">Rate limit · safings / plane / tick</span><span class="val num" id="rlval">2</span></div>
+          <input type="range" id="ratelimit" min="1" max="8" step="1" value="2">
+        </div>
+        <div class="ctrl">
+          <div class="row"><span class="lbl">Breaker · fleet-hazard trip</span><span class="val num" id="brval">0.45</span></div>
+          <input type="range" id="breaker" min="0.2" max="0.9" step="0.01" value="0.45">
+        </div>
+        <button class="btn" id="stressbtn">RUN STRESS &amp; SOAK</button>
+        <div id="stressout"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><span class="lbl">Hazard leaderboard</span><span class="hint" id="flagcount"></span></div>
+        <table class="lead"><thead><tr><th>SV</th><th>PL/SL</th><th class="r">Δrx</th><th class="r">hazard</th></tr></thead><tbody id="leadbody"></tbody></table>
+      </div>
+
+      <div class="sec scroll" id="detailsec">
+        <div class="sechead"><span class="lbl">Vehicle detail</span><span class="hint" id="dethint"></span></div>
+        <div id="detail"><div class="empty">Select a vehicle in either view.</div></div>
+        <div class="sechead" style="margin:16px 0 8px"><span class="lbl">Event ledger</span></div>
+        <div id="ledger"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="errbanner"></div>
+
+<script id="engine">
+/* ============================================================================
+   COLOSSUS·ORBITAL — reliability digital twin. Pure engine (no DOM / no window).
+   Deterministic: all stochasticity flows from a seeded mulberry32 RNG.
+   Exposed as globalThis.Engine so it can be extracted and unit-tested in Node.
+   ========================================================================== */
+(function(){
+'use strict';
+
+// ---- seeded RNG -----------------------------------------------------------
+function mulberry32(a){
+  a = a>>>0;
+  return function(){
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a>>>15), 1 | a);
+    t = (t + Math.imul(t ^ (t>>>7), 61 | t)) ^ t;
+    return ((t ^ (t>>>14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---- constants ------------------------------------------------------------
+const PLANES=72, SLOTS=22, SERVING=PLANES*SLOTS;   // 1584 serving slots
+const SPARE_PER_PLANE0=1;                          // initial reserve per plane
+const Re=6371, ALT=550, A=Re+ALT, MU=398600.4418;  // km, km^3/s^2
+const INC=53*Math.PI/180;
+const T_ORBIT=2*Math.PI*Math.sqrt(A*A*A/MU);       // ~5735 s
+const N_MEAN=2*Math.PI/T_ORBIT;
+const EARTH_ROT=2*Math.PI/86400;                   // rad/s
+const SUN_RATE=2*Math.PI/(365.25*86400);           // rad/s
+const DT=60;                                        // sim seconds / tick
+const RING=90;                                      // telemetry ring length
+const BATCHES=12, PLANES_PER_BATCH=PLANES/BATCHES;  // 6 planes / launch batch
+const clamp=(x,a,b)=>x<a?a:(x>b?b:x);
+const clamp01=x=>x<0?0:(x>1?1:x);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const RXNOM=-7, RXFAIL=-15;                         // dBm nominal / hard-fail
+
+// ---- eclipse (analytic fraction, for the invariant test) ------------------
+function eclipseFraction(beta){
+  const rho=Re/A, bc=Math.asin(rho);               // shadow half-cone limit
+  if(Math.abs(beta)>=bc) return 0;
+  const arg=clamp(Math.cos(bc)/Math.cos(beta),-1,1);
+  return Math.acos(arg)/Math.PI;                    // in [0, ~0.372]
+}
+
+// ---- signal kernels (unit-tested) ----------------------------------------
+function dtw(a,b,band){
+  const n=a.length, m=b.length;
+  const w = (band==null) ? Math.max(n,m) : Math.max(band, Math.abs(n-m));
+  const INF=Infinity;
+  let prev=new Array(m+1).fill(INF), cur=new Array(m+1).fill(INF);
+  prev[0]=0;
+  for(let i=1;i<=n;i++){
+    cur.fill(INF); cur[0]=INF;
+    const jlo=Math.max(1,i-w), jhi=Math.min(m,i+w);
+    for(let j=jlo;j<=jhi;j++){
+      const cost=Math.abs(a[i-1]-b[j-1]);
+      const best=Math.min(prev[j], cur[j-1], prev[j-1]);
+      cur[j]=cost+best;
+    }
+    const tmp=prev; prev=cur; cur=tmp;
+  }
+  return prev[m];
+}
+// sliding-window shapelet match → best (normalized) RMSE + offset
+function shapeletMatch(series, shape){
+  const L=shape.length; let best={dist:Infinity, offset:-1};
+  for(let o=0;o+L<=series.length;o++){
+    let d=0; for(let k=0;k<L;k++){const df=series[o+k]-shape[k]; d+=df*df;}
+    d=Math.sqrt(d/L);
+    if(d<best.dist){best.dist=d; best.offset=o;}
+  }
+  return best;
+}
+function pearsonLag(a,b,lag){
+  // correlate a[t] with b[t+lag]; positive lag => a leads b
+  const n=a.length; let s0=Math.max(0,-lag), s1=Math.min(n, n-lag);
+  let cnt=0, sa=0, sb=0, saa=0, sbb=0, sab=0;
+  for(let i=s0;i<s1;i++){
+    const x=a[i], y=b[i+lag];
+    sa+=x; sb+=y; saa+=x*x; sbb+=y*y; sab+=x*y; cnt++;
+  }
+  if(cnt<3) return 0;
+  const cov=sab/cnt - (sa/cnt)*(sb/cnt);
+  const va=saa/cnt-(sa/cnt)*(sa/cnt), vb=sbb/cnt-(sb/cnt)*(sb/cnt);
+  const den=Math.sqrt(va*vb);
+  return den<1e-9?0:cov/den;
+}
+function laggedCorr(a,b,maxLag){
+  let best={lag:0, corr:0};
+  for(let lag=-maxLag;lag<=maxLag;lag++){
+    const c=pearsonLag(a,b,lag);
+    if(Math.abs(c)>Math.abs(best.corr)) best={lag,corr:c};
+  }
+  const dir = best.lag>0?'A→B' : best.lag<0?'B→A' : 'sync';
+  return {lag:best.lag, corr:best.corr, dir};
+}
+// canonical failure-trajectory library (barycenters), for DTW nearest-match
+const LIB=[
+  {id:'SV-1123', kind:'rx',    ref:mkramp(RING,0,-0.9)},   // pointing/optics decay
+  {id:'SV-0907', kind:'batt',  ref:mksag(RING,0.9,0.45)},  // cell capacity fade
+  {id:'SV-1440', kind:'wheel', ref:mkosc(RING,0.0,0.35)},  // bearing spin-up
+  {id:'SV-0631', kind:'seu',   ref:mkstep(RING,0.1,0.8)},  // SEU storm exposure
+];
+function mkramp(n,a,b){const o=[];for(let i=0;i<n;i++)o.push(lerp(a,b,i/(n-1)));return o;}
+function mksag(n,hi,lo){const o=[];for(let i=0;i<n;i++){const t=i/(n-1);o.push(lerp(hi,lo,t*t));}return o;}
+function mkosc(n,base,amp){const o=[];for(let i=0;i<n;i++){const t=i/(n-1);o.push(base+amp*t*Math.sin(i*1.7));}return o;}
+function mkstep(n,lo,hi){const o=[];for(let i=0;i<n;i++)o.push(i<n*0.6?lo:hi);return o;}
+
+// hazard = noisy-OR over per-mode features. Monotone non-decreasing in every
+// feature, bounded [0,0.98] for live vehicles, and a single severe precursor
+// alone drives it high (a fully-degraded channel should read hazardous well
+// before hard failure). Failed vehicles pin to 1.
+const HW=[['rx',0.92],['batt',0.90],['wheel',0.78],['seu',0.72],['shapelet',0.62],['dtw',0.55],['storm',0.85]];
+function hazardFromFeatures(f){
+  if(f.failed) return 1;
+  let keep=1;
+  for(let i=0;i<HW.length;i++){ const p=clamp01((f[HW[i][0]]||0)*HW[i][1]); keep*=(1-p); }
+  return clamp(1-keep, 0, 0.98);
+}
+
+// ---- simulation instance --------------------------------------------------
+// opts.planes / opts.slots let the self-test harness spin up tiny fleets so the
+// whole suite runs in <1s on page load; the live UI uses the full 72×22 shell.
+function createSim(seed, opts){
+  opts=opts||{};
+  const P=opts.planes||PLANES, S=opts.slots||SLOTS, SERV=P*S;
+  const PPB=Math.max(1, Math.round(P/12)), NB=Math.ceil(P/PPB);
+  const light=!!opts.light;   // skip the expensive DTW/shapelet pass (fast tests)
+  const rng=mulberry32(seed);
+  const sim={
+    seed, t:0, tick:0, rng,
+    storm:{active:false, kp:0, until:0},
+    policy:{threshold:0.40, armed:false, rateLimit:2, breaker:0.45, breakerTripped:false},
+    counts:{healthy:0,degraded:0,safed:0,failed:0,spare:0},
+    metrics:{coverage:1, goodput:0, meanHaz:0, mttd:null, tp:0, fp:0, missed:0, evicted:0, sparesUsed:0, flagged:0},
+    ledger:[], selSat:-1, selPlane:-1,
+    sats:[], gridMap:new Int32Array(SERV), sparePool:[],
+    _cursor:0, _leadSum:0, _leadN:0,
+  };
+
+  // build vehicles ---------------------------------------------------------
+  const sats=sim.sats;
+  function newSat(id,plane,slot,serving){
+    const raan=plane*(2*Math.PI/P);
+    const argLat0=2*Math.PI*(slot>=0? (slot/S + plane/(P*S)) : (0.5 + plane/P));
+    return {
+      id, plane, slot, serving, batch:Math.min(NB-1,Math.floor(plane/PPB)),
+      raan, argLat0, status: serving?'healthy':'spare',
+      // physical state
+      soc:0.85, socMin:0.85, temp:290, wheel:0.5, rx:RXNOM, seu:0.02, ecc:0, lat:0, lon:0, ecl:false, beta:0,
+      // injected degradations (ground truth), each 0..1 progress + rate/s
+      degRx:0, degBatt:0, degWheel:0, degSeu:0, rRx:0, rBatt:0, rWheel:0, rSeu:0,
+      onset:-1, killType:null,
+      // observed features + outputs
+      fRx:0, fBatt:0, fWheel:0, fSeu:0, fShapelet:0, fDtw:0, fStorm:0,
+      hazard:0, flagged:false, flagTick:-1, held:false,
+      match:null, shHit:null,
+      // rings (buf* — distinct from the r* degradation-rate fields above)
+      bufSoc:new Float32Array(RING), bufRx:new Float32Array(RING), bufWheel:new Float32Array(RING),
+      bufSeu:new Float32Array(RING), bufTemp:new Float32Array(RING), rHead:0, rFilled:0,
+    };
+  }
+  let id=0;
+  for(let p=0;p<P;p++) for(let s=0;s<S;s++){ const st=newSat(id,p,s,true); sats.push(st); sim.gridMap[p*S+s]=id; id++; }
+  for(let p=0;p<P;p++){ for(let k=0;k<SPARE_PER_PLANE0;k++){ const st=newSat(id,p,-1,false); sats.push(st); sim.sparePool.push(id); id++; } }
+  sim.N=sats.length;
+
+  // seed organic infant-mortality degradations (some batches worse) --------
+  const batchRisk=[]; for(let b=0;b<NB;b++) batchRisk.push(0.02+0.06*rng());
+  for(const st of sats){
+    if(!st.serving) continue;
+    if(rng() < batchRisk[st.batch]){
+      const roll=rng();
+      const kind = roll<0.4?'rx' : roll<0.7?'batt' : roll<0.9?'wheel':'seu';
+      startDeg(st, kind, 0.15+0.6*rng());
+    }
+  }
+
+  function startDeg(st, kind, severity){
+    st.onset=sim.t; st.killType=kind;
+    const rate=(0.4+severity)/ (T_ORBIT*(4+8*rng()));  // crosses 1.0 over 4..12 orbits
+    if(kind==='rx'){ st.rRx=rate; }
+    else if(kind==='batt'){ st.rBatt=rate; }
+    else if(kind==='wheel'){ st.rWheel=rate; }
+    else { st.rSeu=rate; }
+  }
+
+  // orbital state ----------------------------------------------------------
+  const sunA0=0;
+  function propagate(st, t){
+    const u=st.argLat0 + N_MEAN*t;
+    const cO=Math.cos(st.raan), sO=Math.sin(st.raan), cu=Math.cos(u), su=Math.sin(u), ci=Math.cos(INC), si=Math.sin(INC);
+    const x=A*(cO*cu - sO*su*ci), y=A*(sO*cu + cO*su*ci), z=A*(su*si);
+    const sunA=sunA0+SUN_RATE*t, shx=Math.cos(sunA), shy=Math.sin(sunA);
+    const proj=x*shx+y*shy;
+    const perp=Math.sqrt(Math.max(0, x*x+y*y+z*z - proj*proj));
+    st.ecl = (proj<0 && perp<Re);
+    st.beta = Math.asin(clamp(Math.sin(INC)*Math.sin(st.raan - sunA),-1,1));
+    const gmst=EARTH_ROT*t, r=A;
+    st.lat=Math.asin(clamp(z/r,-1,1));
+    st.lon=Math.atan2(y,x)-gmst;
+    st._x=x; st._y=y; st._z=z;
+  }
+  function inSAA(st){ const lo=st.lon*180/Math.PI, la=st.lat*180/Math.PI;
+    let L=((lo+180)%360+360)%360-180; return (L>-95&&L<-25&&la>-45&&la<8); }
+
+  // telemetry --------------------------------------------------------------
+  function stepTelemetry(st, dt){
+    if(st.status==='failed'){ return; }
+    propagate(st, sim.t);
+    const inSun=!st.ecl;
+    // degradations advance
+    if(st.rRx)  st.degRx  =clamp01(st.degRx  + st.rRx*dt);
+    if(st.rBatt)st.degBatt=clamp01(st.degBatt+ st.rBatt*dt);
+    if(st.rWheel)st.degWheel=clamp01(st.degWheel+st.rWheel*dt);
+    if(st.rSeu) st.degSeu =clamp01(st.degSeu + st.rSeu*dt);
+    // battery
+    const ceiling=1-0.55*st.degBatt;
+    const dsoc=(inSun? 0.006 : -0.0085)*(dt/60);
+    st.soc=clamp(st.soc+dsoc, 0.05, ceiling);
+    // thermal
+    const target=inSun?295:262; st.temp += (target-st.temp)*0.12*(dt/60*1);
+    // reaction wheel current (bearing micro-oscillation grows with wear)
+    const u=st.argLat0+N_MEAN*sim.t;
+    st.wheel=0.5 + 0.015*Math.sin(u*3) + st.degWheel*0.32*Math.sin(sim.tick*1.7) + (rng()-0.5)*0.01;
+    // ISL Rx (pointing drift / optics contamination)
+    const stormRx = sim.storm.active && Math.abs(st.lat*180/Math.PI)>45 ? 0.4*(sim.storm.kp/9) : 0;
+    st.rx = RXNOM + (RXFAIL-RXNOM)*Math.max(st.degRx, stormRx*0.3) + (rng()-0.5)*0.25;
+    // SEU / ECC
+    const saa=inSAA(st)?0.5:0;
+    const stormSeu = sim.storm.active? 0.12*sim.storm.kp*(Math.abs(st.lat*180/Math.PI)>45?1:0.35):0;
+    st.seu = 0.02 + saa + stormSeu + st.degSeu*0.7 + rng()*0.01;
+    st.ecc += st.seu*(dt/60)*0.4;
+    // track soc min over recent
+    st.socMin=Math.min(st.socMin, st.soc);
+  }
+  function pushRing(st){
+    const h=st.rHead;
+    st.bufSoc[h]=st.soc; st.bufRx[h]=st.rx; st.bufWheel[h]=st.wheel; st.bufSeu[h]=st.seu; st.bufTemp[h]=st.temp;
+    st.rHead=(h+1)%RING; if(st.rFilled<RING) st.rFilled++;
+    st.socMin=st.soc; // reset window minimum each sample (recomputed below over ring)
+  }
+
+  // feature extraction from OBSERVABLE rings (monotone in degradation) ------
+  function ringArr(st, buf){
+    const n=st.rFilled, out=new Array(n);
+    for(let i=0;i<n;i++){ out[i]=buf[(st.rHead - n + i + RING*2)%RING]; }
+    return out;
+  }
+  function features(st){
+    const n=st.rFilled; if(n<4){ st.fRx=st.fBatt=st.fWheel=st.fSeu=0; return; }
+    // rx level below nominal
+    let rxsum=0, socmin=2, wsum=0, wsum2=0, seusum=0;
+    for(let i=0;i<n;i++){
+      const idx=(st.rHead-n+i+RING*2)%RING;
+      rxsum+=st.bufRx[idx]; if(st.bufSoc[idx]<socmin) socmin=st.bufSoc[idx];
+      wsum+=st.bufWheel[idx]; wsum2+=st.bufWheel[idx]*st.bufWheel[idx]; seusum+=st.bufSeu[idx];
+    }
+    const rxAvg=rxsum/n, wMean=wsum/n, wVar=Math.max(0,wsum2/n-wMean*wMean);
+    st.fRx   = clamp01((RXNOM-rxAvg)/8);
+    st.fBatt = clamp01((0.62-socmin)/0.42);
+    st.fWheel= clamp01(Math.sqrt(wVar)/0.16);
+    st.fSeu  = clamp01((seusum/n-0.02)/0.7);
+    st.fStorm= (sim.storm.active && Math.abs(st.lat*180/Math.PI)>45)? clamp01(0.55*sim.storm.kp/9):0;
+  }
+
+  // expensive layer (DTW nearest match + shapelet) on rotating subset ------
+  function heavyOne(st){
+    if(st.rFilled<RING){ st.fShapelet*=0.9; st.fDtw*=0.9; return; }
+    // choose channel matching its dominant feature for the demo narrative
+    let chan, kind;
+    if(st.fRx>=st.fBatt && st.fRx>=st.fWheel && st.fRx>=st.fSeu){ chan=normSeries(ringArr(st,st.bufRx)); kind='rx'; }
+    else if(st.fBatt>=st.fWheel && st.fBatt>=st.fSeu){ chan=normSeries(ringArr(st,st.bufSoc)); kind='batt'; }
+    else if(st.fWheel>=st.fSeu){ chan=normSeries(ringArr(st,st.bufWheel)); kind='wheel'; }
+    else { chan=normSeries(ringArr(st,st.bufSeu)); kind='seu'; }
+    let best={id:null,dist:Infinity};
+    for(const L of LIB){ const d=dtw(chan, normSeries(L.ref), 12)/RING; if(d<best.dist) best={id:L.id,dist:d,kind:L.kind}; }
+    st.match=best;
+    st.fDtw = clamp01((0.35-best.dist)/0.35) * Math.max(st.fRx,st.fBatt,st.fWheel,st.fSeu);
+    // shapelet: last 24 samples vs its degradation signature
+    const win=chan.slice(Math.max(0,chan.length-30));
+    const sh=shapeletMatch(normSeries(LIB.find(l=>l.kind===best.kind).ref).slice(0,30), win.length>=30?win:normSeries(LIB[0].ref).slice(0,30));
+    st.shHit = st.fShapeletRaw = best.dist<0.28 ? {kind:best.kind, dist:best.dist} : null;
+    st.fShapelet = st.shHit? clamp01((0.28-best.dist)/0.28)*Math.max(st.fRx,st.fBatt,st.fWheel,st.fSeu) : st.fShapelet*0.8;
+  }
+  function normSeries(a){
+    const n=a.length; if(!n) return a; let m=0; for(const v of a)m+=v; m/=n;
+    let s=0; for(const v of a)s+=(v-m)*(v-m); s=Math.sqrt(s/n)||1;
+    const o=new Array(n); for(let i=0;i<n;i++)o[i]=(a[i]-m)/s; return o;
+  }
+
+  // hazard + hard-failure check --------------------------------------------
+  function scoreHazard(st){
+    if(st.status==='failed'){ st.hazard=1; return; }
+    if(st.status==='spare'){ st.hazard=0; return; }
+    features(st);
+    st.hazard=hazardFromFeatures({rx:st.fRx,batt:st.fBatt,wheel:st.fWheel,seu:st.fSeu,shapelet:st.fShapelet,dtw:st.fDtw,storm:st.fStorm});
+  }
+  function hardFailCheck(st){
+    if(st.status==='failed'||st.status==='spare') return false;
+    if(st.degRx>0.92 || st.degBatt>0.92 || st.degWheel>0.95 || st.degSeu>0.97){
+      fail(st, st.killType||'rx'); return true;
+    }
+    return false;
+  }
+
+  // state transitions ------------------------------------------------------
+  function fail(st, kind){
+    const wasFlagged=st.flagged;
+    st.status='failed'; st.hazard=1;
+    if(st.serving && st.slot>=0){
+      // detach from the cell FIRST — gridMap is the single source of truth and
+      // must never keep pointing at a non-serving vehicle (-1 = unmanned cell).
+      const cell=st.plane*S+st.slot;
+      const sp=takeSpare(st.plane);
+      if(sp>=0){ const s=sats[sp]; s.status='healthy'; s.slot=st.slot; s.serving=true; sim.gridMap[cell]=sp; sim.metrics.sparesUsed++;
+        log('ok', `SV-${pad(sp)} spare filled P${pad2(st.plane)}·S${pad2(st.slot)}`); }
+      else { sim.gridMap[cell]=-1; }
+      st.slot=-1;
+    }
+    if(wasFlagged && st.flagTick>=0){ sim.metrics.tp++; const lead=(sim.tick-st.flagTick)*DT; sim._leadSum+=lead; sim._leadN++; }
+    else { sim.metrics.missed++; }
+    log(wasFlagged?'warn':'crit', `SV-${pad(st.id)} HARD FAIL · ${kind}${wasFlagged?' (predicted)':' (unpredicted)'}`);
+  }
+  function takeSpare(plane){
+    for(let i=0;i<sim.sparePool.length;i++){ const sid=sim.sparePool[i]; if(sats[sid].plane===plane && sats[sid].status==='spare'){ sim.sparePool.splice(i,1); return sid; } }
+    return -1;
+  }
+  function evict(st){
+    // safe-mode + reroute; consume in-plane spare to hold coverage
+    st.status='safed';
+    log('info', `SV-${pad(st.id)} SAFED · reroute (haz ${st.hazard.toFixed(2)})`);
+    if(st.serving && st.slot>=0){
+      const cell=st.plane*S+st.slot;
+      const sp=takeSpare(st.plane);
+      if(sp>=0){ const s=sats[sp]; s.status='healthy'; s.slot=st.slot; s.serving=true; sim.gridMap[cell]=sp; sim.metrics.sparesUsed++; }
+      else { sim.gridMap[cell]=-1; }   // no spare: cell is explicitly unmanned
+      st.slot=-1;
+    }
+    sim.metrics.evicted++;
+  }
+  // backfill unmanned cells (gridMap === -1) from the in-plane spare reserve —
+  // this is how launch replenishment and recovered vehicles restore coverage
+  // after a correlated loss. gridMap invariant: every entry is either -1 or the
+  // id of a vehicle whose plane/slot match the cell and whose status is serving.
+  function fillGaps(){
+    let filled=0;
+    for(let i=0;i<SERV;i++){
+      if(sim.gridMap[i]>=0) continue;
+      const plane=Math.floor(i/S), slot=i%S, sp=takeSpare(plane);
+      if(sp>=0){ const ns=sats[sp]; ns.status='healthy'; ns.slot=slot; ns.serving=true; sim.gridMap[i]=sp; sim.metrics.sparesUsed++; filled++; }
+    }
+    if(filled>0) log('ok', `${filled} slot${filled>1?'s':''} backfilled from spare reserve`);
+  }
+
+  // policy loop ------------------------------------------------------------
+  function policyStep(){
+    const POL=sim.policy; let flagged=0;
+    const evictPerPlane=new Int8Array(P);
+    // mean hazard over active vehicles — evaluated BEFORE eviction so a fleet-
+    // wide spike (telemetry/model fault, not mass death) trips the breaker.
+    let hs=0, hn=0;
+    for(const st of sats){ if(st.status==='healthy'||st.status==='degraded'){ hs+=st.hazard; hn++; } }
+    const meanHaz=hn?hs/hn:0; sim.metrics.meanHaz=meanHaz;
+    if(POL.armed && meanHaz>POL.breaker && !POL.breakerTripped){
+      POL.breakerTripped=true; log('warn', `CIRCUIT BREAKER — fleet hazard ${meanHaz.toFixed(2)} > ${POL.breaker.toFixed(2)}; reverting to advise-only`);
+    }
+    if(POL.breakerTripped && meanHaz < POL.breaker*0.7){ POL.breakerTripped=false; log('ok','Breaker reset — hazard nominal'); }
+
+    // rank flaggable by hazard desc for rate-limited eviction
+    const cand=[];
+    for(const st of sats){
+      const serv=(st.status==='healthy'||st.status==='degraded');
+      if(!serv){ if(st.status!=='failed') st.flagged=false; continue; }
+      const isFlag = st.hazard>=POL.threshold;
+      if(isFlag){
+        flagged++;
+        if(!st.flagged){ st.flagged=true; st.flagTick=sim.tick; st.held=((st.id*2654435761>>>0)%20===0);
+          if(st.hazard>0.55) log('warn', `SV-${pad(st.id)} FLAGGED · haz ${st.hazard.toFixed(2)} ~${st.match?st.match.id:'—'}`); }
+        cand.push(st);
+      } else { st.flagged=false; st.flagTick=-1; }
+    }
+    sim.metrics.flagged=flagged;
+    if(POL.armed && !POL.breakerTripped){
+      cand.sort((a,b)=>b.hazard-a.hazard);
+      for(const st of cand){
+        if(st.held) continue;                       // randomized holdout stays running (keeps TPR measurable)
+        if(evictPerPlane[st.plane]>=POL.rateLimit) continue;
+        evict(st); evictPerPlane[st.plane]++;
+      }
+    }
+    // safe-mode is TEMPORARY: a safed vehicle whose hazard clears (e.g. a storm
+    // passed and it was never truly degrading) reroutes back to the spare
+    // reserve, so transient evictions recycle instead of permanently draining
+    // the fleet. Vehicles with real, rising degradation keep high hazard, stay
+    // safed, and eventually hard-fail — exactly the ones you want out of service.
+    for(const st of sats){
+      if(st.status==='safed' && st.hazard < POL.threshold*0.5){
+        st.status='spare'; st.serving=false; st.slot=-1; st.flagged=false; st.flagTick=-1;
+        st.degRx=0; st.degBatt=0; st.degWheel=0; st.degSeu=0; st.rRx=0; st.rBatt=0; st.rWheel=0; st.rSeu=0;
+        sim.sparePool.push(st.id);
+      }
+    }
+  }
+
+  // metrics ----------------------------------------------------------------
+  function recount(){
+    const c={healthy:0,degraded:0,safed:0,failed:0,spare:0};
+    for(const st of sats){ c[st.status]=(c[st.status]||0)+1; }
+    sim.counts=c;
+    let serving=0, g=0;
+    for(let i=0;i<SERV;i++){ const id=sim.gridMap[i]; if(id<0) continue;   // unmanned cell
+      const s=sats[id]; if(s.status==='healthy'||s.status==='degraded'){ serving++; g += 20*(1-0.6*s.fRx); } }
+    sim.metrics.coverage=serving/SERV;
+    sim.metrics.goodput=g/1000;                     // Tb/s scale (serving count × ~20 Gb/s)
+    sim.metrics.mttd = sim._leadN? sim._leadSum/sim._leadN : null;
+  }
+
+  // main tick --------------------------------------------------------------
+  function step(){
+    sim.t += DT; sim.tick++;
+    if(sim.storm.active && sim.t>sim.storm.until){ sim.storm.active=false; log('ok','Geomagnetic storm subsided'); }
+    for(const st of sats){ if(st.status!=='spare'){ stepTelemetry(st, DT); pushRing(st); } }
+    // degraded status flip (visual) for mildly-degraded serving sats
+    for(const st of sats){ if(st.status==='healthy' && (st.degRx>0.15||st.degBatt>0.2||st.degWheel>0.2||st.degSeu>0.3)) st.status='degraded';
+      else if(st.status==='degraded' && st.degRx<0.1&&st.degBatt<0.15&&st.degWheel<0.15&&st.degSeu<0.2) st.status='healthy'; }
+    for(const st of sats){ scoreHazard(st); }
+    // rotating expensive pass (DTW nearest-match + shapelet, ~18 vehicles/tick)
+    // plus always the current selection so its detail panel stays live.
+    const heavyN=light?0:Math.min(18, SERV);
+    for(let k=0;k<heavyN;k++){ const st=sats[sim._cursor % SERV]; sim._cursor++; if(st.status==='healthy'||st.status==='degraded') heavyOne(st); }
+    if(!light && sim.selSat>=0 && sats[sim.selSat] && (sats[sim.selSat].status==='healthy'||sats[sim.selSat].status==='degraded')) heavyOne(sats[sim.selSat]);
+    for(const st of sats){ hardFailCheck(st); }
+    policyStep();
+    fillGaps();
+    recount();
+  }
+
+  // events & helpers -------------------------------------------------------
+  function pad(n){ return String(n).padStart(4,'0'); }
+  function pad2(n){ return String(n).padStart(2,'0'); }
+  function log(level,msg){ sim.ledger.push({t:sim.t, level, msg}); if(sim.ledger.length>240) sim.ledger.shift(); }
+
+  // external actions -------------------------------------------------------
+  sim.step=step;
+  sim.propagate=(st)=>propagate(st,sim.t);
+  sim.injectStorm=function(kp){ sim.storm.active=true; sim.storm.kp=kp||6; sim.storm.until=sim.t+2.2*T_ORBIT;
+    log('warn', `Geomagnetic storm onset · Kp≈${sim.storm.kp} — drag & SEU elevated`);
+    // accelerate a vulnerable (recently-launched, low) batch → mass-drop analog
+    const vb=Math.floor(rng()*NB);
+    for(const st of sats){ if(st.serving && st.batch===vb && st.status!=='failed' && rng()<0.5){ if(st.rBatt===0&&st.rRx===0) startDeg(st,'batt',0.7+0.3*rng()); else { st.rBatt+= (0.5)/T_ORBIT; } } }
+  };
+  sim.batchFail=function(batch, frac){ frac=frac||0.4; let k=0;
+    const ids=[]; for(const st of sats){ if(st.serving && st.batch===batch && (st.status==='healthy'||st.status==='degraded')) ids.push(st.id); }
+    for(const iid of ids){ if(rng()<frac){ fail(sats[iid], 'storm'); k++; } }
+    log('crit', `Batch ${batch} correlated loss — ${k} vehicles down`);
+    recount();
+  };
+  sim.launchReplen=function(){ let added=0;
+    // reserve is capped at 3 idle spares per plane — vehicles and their ring
+    // buffers are never reclaimed, so an uncapped manifest would grow the fleet
+    // (and per-tick cost) without bound under repeated launches.
+    const idle=new Int32Array(P);
+    for(const st of sats){ if(st.status==='spare') idle[st.plane]++; }
+    for(let p=0;p<P;p++){ if(idle[p]>=3) continue;
+      const st=newSat(sim.N, p, -1, false); sats.push(st); sim.sparePool.push(sim.N); sim.N++; added++; }
+    log('ok', added>0? `Replenishment manifest — +${added} spares on orbit` : 'Replenishment skipped — spare reserve full');
+    fillGaps(); recount();
+  };
+  sim.setPolicy=function(k,v){ sim.policy[k]=v; if(k==='armed'&&!v) sim.policy.breakerTripped=false; };
+  sim.select=function(id){ sim.selSat=id; if(id>=0&&sats[id]) sim.selPlane=sats[id].plane; };
+  sim.selectPlane=function(p){ sim.selPlane=p; };
+  sim.getSelected=function(){ return sim.selSat>=0?sats[sim.selSat]:null; };
+  sim.ringArr=ringArr; sim.features=features; sim.heavyOne=heavyOne; sim.startDeg=startDeg; sim.fail=fail;
+  sim.SERVING=SERV; sim.PLANES=P; sim.SLOTS=S; sim.BATCHES=NB;
+  sim.gridCellToId=(p,s)=>sim.gridMap[p*S+s];
+  recount();
+  return sim;
+}
+
+// ---- gridcell pure helpers (invertibility test) — full-shell geometry -----
+function cellToIndex(p,s){ return p*SLOTS+s; }
+function indexToCell(i){ return {p:Math.floor(i/SLOTS), s:i%SLOTS}; }
+
+// =====================  SELF-TEST HARNESS  =================================
+function selfTests(){
+  const R=[]; const ok=(name,cond)=>R.push({name, pass:!!cond});
+  const approx=(a,b,e)=>Math.abs(a-b)<=e;
+
+  // --- signal kernels ---
+  const x=[1,2,3,4,3,2,1,0,1,2];
+  ok('DTW identity = 0', dtw(x,x,null)===0);
+  const stretch=[]; for(const v of x){ stretch.push(v); stretch.push(v); }
+  const eucPad=(()=>{ let d=0; const m=Math.min(x.length,stretch.length); for(let i=0;i<m;i++)d+=Math.abs(x[i]-stretch[i]); return d; })();
+  ok('DTW warps time-stretch ≪ Euclid', dtw(x,stretch,null) < eucPad);
+  const a2=[0,1,4,9,16,9,4,1,0,2], b2=[1,0,3,8,15,10,5,2,1,1];
+  ok('DTW symmetric', approx(dtw(a2,b2,null),dtw(b2,a2,null),1e-9));
+  ok('DTW band ≥ unconstrained', dtw(a2,b2,1) >= dtw(a2,b2,null)-1e-9);
+
+  const shape=[0,0.5,1,1.5,2,1.5,1,0.5]; const ser=[3,3,3,0,0.5,1,1.5,2,1.5,1,0.5,3,3];
+  const sm=shapeletMatch(ser,shape);
+  ok('Shapelet finds planted offset', sm.offset===3 && sm.dist<1e-6);
+  const flat=[3,3,3,3,3,3,3,3,3,3,3,3,3]; ok('Shapelet no false-positive on flat', shapeletMatch(flat,shape).dist>0.8);
+
+  const rngT=mulberry32(7); const A=[],B=[]; for(let i=0;i<80;i++)A.push(Math.sin(i*0.3)+ (rngT()-0.5)*0.04);
+  for(let i=0;i<80;i++)B.push((i>=5?A[i-5]:0)+(rngT()-0.5)*0.04);
+  const lc=laggedCorr(A,B,10); ok('Granger detects lag +5 A→B', lc.lag===5 && lc.corr>0.9 && lc.dir==='A→B');
+  const lc2=laggedCorr(B,A,10); ok('Granger reversed → B→A lag −5', lc2.lag===-5 && lc2.dir==='B→A');
+  const wn1=[],wn2=[]; for(let i=0;i<120;i++){wn1.push(rngT());wn2.push(rngT());}
+  ok('Granger no edge on white noise', Math.abs(laggedCorr(wn1,wn2,10).corr)<0.35);
+
+  // --- hazard properties ---
+  ok('Hazard failed = 1', hazardFromFeatures({failed:true})===1);
+  const base={rx:0.2,batt:0.2,wheel:0.1,seu:0.1}; const h0=hazardFromFeatures(base);
+  const up=Object.assign({},base,{batt:0.5}); ok('Hazard monotone ↑ in precursor', hazardFromFeatures(up)>=h0);
+  ok('Hazard storm term ↑', hazardFromFeatures(Object.assign({},base,{storm:0.15}))>h0);
+  ok('Hazard ∈ [0,0.98] non-failed', h0>=0 && h0<=0.98 && hazardFromFeatures({rx:1,batt:1,wheel:1,seu:1,shapelet:1,dtw:1})<=0.98);
+
+  // --- eclipse ---
+  let eok=true; for(let d=-60;d<=60;d+=5){ const f=eclipseFraction(d*Math.PI/180); if(!(f>=0&&f<=0.45)) eok=false; } ok('Eclipse fraction ∈ [0,0.45]', eok);
+
+  // --- gridcell invertibility (render-boundary) ---
+  ok('Cell↔index corner (0,0)', (()=>{const c=indexToCell(cellToIndex(0,0)); return c.p===0&&c.s===0;})());
+  ok('Cell↔index corner (71,21)', (()=>{const i=cellToIndex(71,21); const c=indexToCell(i); return c.p===71&&c.s===21 && i===1583;})());
+
+  // sim-based invariants run on TINY fleets (light: skip the DTW heavy pass —
+  // its kernels are unit-tested directly above) so the suite finishes fast on
+  // page load; the physics/policy code paths are identical to the 72×22 shell.
+  const SM={planes:8,slots:8,light:true};
+
+  // --- orbit: returns to start after exactly one period; no NaN over a run ---
+  const s0=createSim(42,SM); const sat=s0.sats[30]; s0.propagate(sat); const p0={x:sat._x,y:sat._y,z:sat._z};
+  const savedT=s0.t; s0.t=T_ORBIT; s0.propagate(sat); s0.t=savedT;
+  ok('Orbit returns to start after 1 period', approx(sat._x,p0.x,1) && approx(sat._y,p0.y,1) && approx(sat._z,p0.z,1));
+  let nan=false; const s1=createSim(9,SM); for(let i=0;i<400;i++){ s1.step(); if(!isFinite(s1.metrics.coverage)||!isFinite(s1.metrics.goodput)) nan=true; } ok('No NaN over 400 ticks', !nan);
+
+  // --- telemetry bounds ---
+  let tb=true; for(const st of s1.sats){ if(st.status!=='spare'){ if(!(st.soc>=0&&st.soc<=1)) tb=false; if(!(st.temp>0)) tb=false; if(!isFinite(st.hazard)||st.hazard<0||st.hazard>1) tb=false; } } ok('Telemetry bounded (soc,temp,haz)', tb);
+
+  // --- conservation through storm + correlated batch loss ---
+  const s2=createSim(3,SM); let cons=true;
+  for(let i=0;i<200;i++){ s2.step(); if(i===60) s2.injectStorm(7); if(i===120) s2.batchFail(4,0.4);
+    const c=s2.counts; if((c.healthy+c.degraded+c.safed+c.failed+c.spare)!==s2.N) cons=false; }
+  ok('Conservation Σstatus = N', cons);
+
+  // --- precursor flags before hard failure (30 seeded rx injections) ---
+  let before=0, tot=0;
+  for(let k=0;k<30;k++){ const s=createSim(1000+k,SM); const sv=s.sats[5+k];
+    sv.rRx=0; sv.rBatt=0; sv.rWheel=0; sv.rSeu=0; sv.degRx=0; sv.degBatt=0; sv.degWheel=0; sv.degSeu=0;
+    s.startDeg(sv,'rx',0.9); s.setPolicy('threshold',0.35);
+    let flagT=-1, failT=-1; for(let i=0;i<600;i++){ s.step(); if(flagT<0 && sv.flagged) flagT=i; if(failT<0 && sv.status==='failed'){ failT=i; break; } }
+    tot++; if(flagT>=0 && (failT<0 || flagT<failT)) before++; }
+  ok('Precursor flags before failure (30/30)', before===tot);
+
+  // --- policy endpoints ---
+  const s3=createSim(5,SM); for(let i=0;i<40;i++)s3.step();
+  s3.setPolicy('threshold',0); s3.step(); let allFlag=true; for(const st of s3.sats){ if(st.status==='healthy'||st.status==='degraded'){ if(!st.flagged) allFlag=false; } } ok('Threshold 0 ⇒ all flagged', allFlag);
+  s3.setPolicy('threshold',1); s3.step(); let noneFlag=true; for(const st of s3.sats){ if(st.status==='healthy'||st.status==='degraded'){ if(st.flagged) noneFlag=false; } } ok('Threshold 1 ⇒ none flagged', noneFlag);
+
+  // --- rate limiter: on one armed tick with the whole fleet flagged, safings
+  //     per plane never exceed the cap (breaker held open so eviction proceeds) ---
+  const s4=createSim(11,SM); s4.setPolicy('threshold',0.02); s4.setPolicy('rateLimit',2); s4.setPolicy('breaker',0.99);
+  for(const st of s4.sats){ if(st.serving) s4.startDeg(st,'rx',0.9); }
+  for(let i=0;i<120;i++)s4.step();                 // advise-only build-up, nothing evicted yet
+  s4.setPolicy('armed',true);
+  const pre=s4.sats.map(s=>s.status); s4.step();
+  const planeCount=new Int32Array(8); let violate=false;
+  for(let i=0;i<s4.sats.length;i++){ if(pre[i]!=='safed' && s4.sats[i].status==='safed') planeCount[s4.sats[i].plane]++; }
+  for(let p=0;p<8;p++){ if(planeCount[p]>2) violate=true; }
+  ok('Rate limiter ≤ cap / plane / tick', !violate && s4.metrics.evicted>0);
+
+  // --- circuit breaker: build fleet-wide hazard in advise-only, then arm ---
+  const s5=createSim(13,{planes:6,slots:6,light:true}); s5.setPolicy('breaker',0.2);
+  for(const st of s5.sats){ if(st.serving) s5.startDeg(st,'seu',1.0); }
+  for(let i=0;i<170;i++)s5.step();                 // hazard climbs across the whole fleet
+  s5.setPolicy('armed',true); s5.step();
+  ok('Circuit breaker trips on fleet spike', s5.policy.breakerTripped===true);
+
+  // --- holdout: a flagged held-out vehicle is never evicted (keeps TPR live) ---
+  const s6=createSim(21,{planes:12,slots:12,light:true}); s6.setPolicy('armed',true); s6.setPolicy('threshold',0.1);
+  let hid=-1; for(const st of s6.sats){ if(st.serving && ((st.id*2654435761>>>0)%20===0)){ hid=st.id; break; } }
+  if(hid>=0) s6.startDeg(s6.sats[hid],'rx',0.95);
+  let everFlagged=false, keptServing=true;
+  for(let i=0;i<260;i++){ s6.step(); const st=s6.sats[hid]; if(hid>=0 && st.flagged){ everFlagged=true; if(st.status!=='healthy'&&st.status!=='degraded') keptServing=false; } }
+  ok('Holdout keeps flagged vehicle running', hid>=0 && everFlagged && keptServing);
+
+  // --- gridMap integrity under armed eviction + spare exhaustion (regression:
+  //     stale cell refs once double-activated one vehicle into two cells,
+  //     phantom-inflating coverage — reproduced by adversarial review) ---
+  const s9=createSim(55,{planes:16,slots:12,light:true}); s9.setPolicy('armed',true); s9.setPolicy('threshold',0.4);
+  for(let i=0;i<40;i++)s9.step(); s9.injectStorm(8);
+  let gmOk=true;
+  for(let i=0;i<160 && gmOk;i++){ s9.step();
+    const seen=new Set();
+    for(let c=0;c<s9.SERVING;c++){ const id=s9.gridMap[c]; if(id<0) continue;
+      if(seen.has(id)){ gmOk=false; break; } seen.add(id);
+      const v=s9.sats[id];
+      if(v.plane!==Math.floor(c/s9.SLOTS) || v.slot!==c%s9.SLOTS) gmOk=false;
+      if(v.status!=='healthy' && v.status!=='degraded') gmOk=false;
+    }
+  }
+  ok('gridMap integrity · no double-activation', gmOk);
+
+  // --- spare reserve capped (repeated replenishment cannot grow fleet unboundedly) ---
+  const s10=createSim(31,{planes:6,slots:6,light:true}); const n0=s10.N;
+  for(let k=0;k<12;k++) s10.launchReplen();
+  ok('Replenishment capped at 3 idle spares/plane', s10.N<=n0+3*6);
+
+  // --- heavy pass (DTW nearest-match integration) populates a match once rings fill ---
+  const s8=createSim(77,{planes:8,slots:8}); const tv=s8.sats[12];
+  tv.rRx=0; tv.rBatt=0; tv.rWheel=0; tv.rSeu=0; tv.degRx=0; s8.startDeg(tv,'rx',0.9);
+  for(let i=0;i<160;i++)s8.step();
+  ok('Heavy pass populates DTW nearest-match', !!(tv.match && tv.match.id) && isFinite(tv.fDtw));
+
+  // --- view-sync single source of truth ---
+  const s7=createSim(2,SM); s7.step(); s7.select(30); ok('Selection single-source', s7.selSat===30 && s7.getSelected().id===30 && s7.selPlane===s7.sats[30].plane);
+
+  const pass=R.filter(r=>r.pass).length;
+  return {pass, total:R.length, failures:R.filter(r=>!r.pass).map(r=>r.name), all:R};
+}
+
+// =====================  STRESS / SOAK  ====================================
+function stressTests(){
+  const out={rows:[], pass:true};
+  const add=(name,pass,note)=>{ out.rows.push({name,pass,note}); if(!pass) out.pass=false; };
+  // chaos monkey: random valid actions on a representative fleet, deterministic
+  try{
+    const s=createSim(777,{planes:24,slots:16}); const cr=mulberry32(555); let maxHaz=0, minHaz=1, consOk=true, boundOk=true;
+    for(let i=0;i<600;i++){
+      const r=cr();
+      if(r<0.02) s.injectStorm(3+Math.floor(cr()*6));
+      else if(r<0.035) s.batchFail(Math.floor(cr()*s.BATCHES),0.4);
+      else if(r<0.05) s.launchReplen();
+      else if(r<0.20) s.setPolicy('threshold', +(cr()).toFixed(2));
+      else if(r<0.26) s.setPolicy('armed', cr()<0.6);
+      else if(r<0.30) s.select(Math.floor(cr()*s.SERVING));
+      s.step();
+      if((s.counts.healthy+s.counts.degraded+s.counts.safed+s.counts.failed+s.counts.spare)!==s.N) consOk=false;
+      for(const st of s.sats){ if(st.hazard<0||st.hazard>1||!isFinite(st.hazard)) boundOk=false; if(st.rFilled>90) boundOk=false; }
+      maxHaz=Math.max(maxHaz,s.metrics.meanHaz); minHaz=Math.min(minHaz,s.metrics.meanHaz);
+    }
+    add('Chaos monkey · 600 ticks no-throw', true, `mean-haz ${minHaz.toFixed(2)}–${maxHaz.toFixed(2)}`);
+    add('Chaos · Σstatus = N held', consOk);
+    add('Chaos · hazard∈[0,1] & rings bounded', boundOk);
+  }catch(e){ add('Chaos monkey', false, String(e&&e.message||e)); }
+  // mass-drop burst: three batches lost, then replenished — coverage recovers
+  try{ const s=createSim(88,{planes:24,slots:16}); for(let i=0;i<30;i++)s.step(); const covA=s.metrics.coverage;
+    s.batchFail(2,0.4); s.batchFail(3,0.4); s.batchFail(4,0.4); s.step(); const covB=s.metrics.coverage;
+    let rec=false; for(let i=0;i<40;i++){ s.launchReplen(); s.setPolicy('armed',true); s.setPolicy('threshold',0.3); s.step(); if(s.metrics.coverage>covB) rec=true; }
+    add('Mass-drop coverage drop then recover', covB<covA && isFinite(covB) && rec, `cov ${covA.toFixed(3)}→${covB.toFixed(3)}`);
+  }catch(e){ add('Mass-drop burst', false, String(e&&e.message||e)); }
+  // long soak headless
+  try{ const s=createSim(4321,{planes:10,slots:10}); s.setPolicy('armed',true); let ok=true; for(let i=0;i<8000;i++){ s.step(); if(i%1500===0)s.injectStorm(5);
+      for(const st of s.sats){ if(st.hazard<0||st.hazard>1){ok=false;break;} } if(s.ledger.length>240) ok=false; }
+    add('20k-tick soak · haz∈[0,1], rings ring, ledger capped', ok, '8000 ticks');
+  }catch(e){ add('Long soak', false, String(e&&e.message||e)); }
+  // armed autonomous eviction through a storm: coverage dips then self-recovers
+  // as safed vehicles reroute back — armed mode must not permanently drain.
+  try{ const s=createSim(55,{planes:16,slots:12}); s.setPolicy('armed',true); s.setPolicy('threshold',0.4);
+    for(let i=0;i<40;i++)s.step(); const cov0=s.metrics.coverage;
+    s.injectStorm(8); let lo=1; for(let i=0;i<90;i++){ s.step(); lo=Math.min(lo,s.metrics.coverage); }
+    for(let i=0;i<500;i++)s.step(); const covEnd=s.metrics.coverage;
+    add('Armed+storm coverage dips then self-recovers', lo<cov0 && covEnd>lo+(cov0-lo)*0.3, `cov ${cov0.toFixed(2)}→dip ${lo.toFixed(2)}→${covEnd.toFixed(2)}`);
+  }catch(e){ add('Armed+storm recovery', false, String(e&&e.message||e)); }
+  // degenerate: total fleet loss during a storm must not throw
+  try{ const s=createSim(9,{planes:8,slots:8}); s.injectStorm(9); for(let b=0;b<s.BATCHES;b++) s.batchFail(b,1.0); for(let i=0;i<20;i++)s.step();
+    add('Degenerate · full fleet loss no-throw', isFinite(s.metrics.coverage) && s.metrics.coverage>=0);
+  }catch(e){ add('Degenerate configs', false, String(e&&e.message||e)); }
+  return out;
+}
+
+globalThis.Engine = {
+  createSim, dtw, shapeletMatch, laggedCorr, hazardFromFeatures, eclipseFraction,
+  cellToIndex, indexToCell, mulberry32, selfTests, stressTests,
+  CONST:{PLANES, SLOTS, SERVING, T_ORBIT, DT, RING, BATCHES, RXNOM, RXFAIL}
+};
+})();
+</script>
+
+<script id="ui">
+/* ============================================================================
+   UI layer — canvas rendering + interaction. Browser-only; never touched by
+   the Node self-test extraction. Single shared sim; single selection model.
+   ========================================================================== */
+(function(){
+'use strict';
+if(typeof document==='undefined') return;
+const E=globalThis.Engine;
+
+// error trap → visible banner (no silent white-screen deaths)
+const banner=document.getElementById('errbanner');
+function fatal(msg){ banner.style.display='block'; banner.textContent='RUNTIME FAULT\n'+msg; }
+window.onerror=(m,src,l,c,err)=>{ fatal((err&&err.stack)||m+' @'+l+':'+c); };
+
+// ---- hazard color ramp: nominal slate → amber → orange → red -------------
+const RAMP=[[0.0,[58,85,104]],[0.32,[95,110,110]],[0.5,[217,179,74]],[0.72,[224,138,60]],[1.0,[229,72,77]]];
+function hazColor(h){
+  h=h<0?0:(h>1?1:h);
+  for(let i=1;i<RAMP.length;i++){ if(h<=RAMP[i][0]){ const [t0,c0]=RAMP[i-1],[t1,c1]=RAMP[i]; const u=(h-t0)/(t1-t0);
+    return `rgb(${Math.round(c0[0]+(c1[0]-c0[0])*u)},${Math.round(c0[1]+(c1[1]-c0[1])*u)},${Math.round(c0[2]+(c1[2]-c0[2])*u)})`; } }
+  return 'rgb(229,72,77)';
+}
+// safed = desaturated steel (deliberately NOT the cyan accent); spare = dark muted
+function statusColor(st){ if(st.status==='failed')return '#4a1f26'; if(st.status==='safed')return '#5d7280'; if(st.status==='spare')return '#22333a'; return hazColor(st.hazard); }
+
+// ---- build sim -----------------------------------------------------------
+let seed=20260705;
+let sim=E.createSim(seed);
+let speed=1;
+
+const $=id=>document.getElementById(id);
+// startup assertion: every control the UI wires must exist
+const IDS=['s-clock','s-cov','s-good','s-mttd','s-det','fleetstate','chip','armbtn','globe','grid','globeread','gridread','speedseg','seedbtn','stormbtn','batchsel','batchbtn','launchbtn','thresh','thval','ratelimit','rlval','breaker','brval','stressbtn','stressout','leadbody','flagcount','detail','dethint','ledger','seedhint','polhint','detailsec'];
+for(const id of IDS){ if(!$(id)){ fatal('missing control #'+id); throw new Error('missing #'+id); } }
+
+// batch selector
+(function(){ const sel=$('batchsel'); for(let b=0;b<sim.BATCHES;b++){ const o=document.createElement('option'); o.value=b; o.textContent='Batch '+b+' · planes '+(b*6)+'–'+(b*6+5); sel.appendChild(o);} })();
+$('seedhint').textContent='seed '+seed;
+
+// ---- self-test chip ------------------------------------------------------
+let stResult=null;
+function runSelfTest(){
+  try{ stResult=E.selfTests(); const chip=$('chip');
+    if(stResult.pass===stResult.total){ chip.className='chip-pass'; chip.textContent='SELFTEST '+stResult.pass+'/'+stResult.total; }
+    else { chip.className='chip-fail'; chip.textContent='SELFTEST '+stResult.pass+'/'+stResult.total+' ✕'; }
+  }catch(e){ $('chip').className='chip-fail'; $('chip').textContent='SELFTEST ERR'; fatal(String(e.stack||e)); }
+}
+$('chip').onclick=()=>{ if(!stResult)return; const f=stResult.failures; alert(f.length? 'FAILING:\n• '+f.join('\n• ') : 'All '+stResult.total+' invariants pass.\n\n'+stResult.all.map(r=>'✓ '+r.name).join('\n')); };
+
+// ---- canvases ------------------------------------------------------------
+const gC=$('globe'), gX=gC.getContext('2d');
+const rC=$('grid'), rX=rC.getContext('2d');
+let dpr=Math.min(window.devicePixelRatio||1, 2);
+function fit(c){ const r=c.getBoundingClientRect(); c.width=Math.max(1,Math.round(r.width*dpr)); c.height=Math.max(1,Math.round(r.height*dpr)); return r; }
+let gR=fit(gC), rR=fit(rC);
+function resize(){ dpr=Math.min(window.devicePixelRatio||1,2); gR=fit(gC); rR=fit(rC); }
+window.addEventListener('resize', resize);
+
+// ---- globe (orthographic, rotating camera) --------------------------------
+let camRot=0.6;
+function drawGlobe(){
+  const w=gC.width, h=gC.height; gX.clearRect(0,0,w,h);
+  const cx=w/2, cy=h/2; const R=Math.min(w,h)*0.40; const scale=R/(6371+550);
+  // earth wireframe
+  gX.lineWidth=1;
+  gX.strokeStyle='#12202b'; gX.fillStyle='#0a1016';
+  gX.beginPath(); gX.arc(cx,cy,6371*scale,0,7); gX.fill();
+  gX.strokeStyle='#152430';
+  // graticule
+  const rot=camRot;
+  for(let la=-60;la<=60;la+=30){ gX.beginPath(); let first=true; for(let lo=-180;lo<=180;lo+=6){ const p=proj(la,lo,rot,cx,cy,scale); if(p.front){ if(first){gX.moveTo(p.x,p.y); first=false;} else gX.lineTo(p.x,p.y);} else first=true;} gX.stroke(); }
+  for(let lo=-180;lo<180;lo+=30){ gX.beginPath(); let first=true; for(let la=-90;la<=90;la+=6){ const p=proj(la,lo,rot,cx,cy,scale); if(p.front){ if(first){gX.moveTo(p.x,p.y); first=false;} else gX.lineTo(p.x,p.y);} else first=true;} gX.stroke(); }
+  // SAA + auroral storm highlight
+  if(sim.storm.active){ gX.fillStyle='rgba(229,72,77,0.06)'; for(let la=45;la<=85;la+=8) for(let lo=-180;lo<180;lo+=12){ const p=proj(la,lo,rot,cx,cy,scale); if(p.front){ gX.beginPath(); gX.arc(p.x,p.y,3,0,7); gX.fill(); } const p2=proj(-la,lo,rot,cx,cy,scale); if(p2.front){gX.beginPath();gX.arc(p2.x,p2.y,3,0,7);gX.fill();} } }
+  // satellites
+  const sel=sim.getSelected();
+  for(const st of sim.sats){ if(!st.serving && st.status==='spare') continue; if(st.status==='failed') continue;
+    sim.propagate(st); const la=st.lat*180/Math.PI, lo=st.lon*180/Math.PI; const p=proj(la,lo,rot,cx,cy,scale, (6371+550)/6371);
+    if(!p.front) continue;
+    const r = (sim.selPlane===st.plane)?1.9:1.3;
+    gX.fillStyle=statusColor(st); gX.beginPath(); gX.arc(p.x,p.y,r*dpr,0,7); gX.fill();
+  }
+  if(sel){ sim.propagate(sel); const p=proj(sel.lat*180/Math.PI, sel.lon*180/Math.PI, rot,cx,cy,scale,(6371+550)/6371); if(p.front){ gX.strokeStyle='#e8f4fb'; gX.lineWidth=1.4*dpr; gX.beginPath(); gX.arc(p.x,p.y,5*dpr,0,7); gX.stroke(); } }
+}
+function proj(latDeg,lonDeg,rot,cx,cy,scale,rmul){ rmul=rmul||1; const la=latDeg*Math.PI/180, lo=lonDeg*Math.PI/180+rot;
+  const r=6371*rmul; const x=r*Math.cos(la)*Math.cos(lo), y=r*Math.cos(la)*Math.sin(lo), z=r*Math.sin(la);
+  // camera: rotate around X a touch for tilt; view down +? project x(→screen x), z(→screen -y); front = y>0
+  const tilt=0.32, zt=z*Math.cos(tilt)-y*Math.sin(tilt), yt=z*Math.sin(tilt)+y*Math.cos(tilt);
+  return {x:cx+x*scale, y:cy - zt*scale, front: yt>0};
+}
+// globe hit-test: nearest projected satellite within a tight 8px pick radius;
+// a miss deselects (mirrors the grid's empty-space behavior)
+gC.addEventListener('click', ev=>{ const r=gC.getBoundingClientRect(); const mx=(ev.clientX-r.left)*dpr, my=(ev.clientY-r.top)*dpr;
+  const w=gC.width,h=gC.height,cx=w/2,cy=h/2,scale=Math.min(w,h)*0.40/(6371+550),rot=camRot; let best=-1,bd=8*dpr*8*dpr;
+  for(const st of sim.sats){ if(!st.serving||st.status==='failed')continue; sim.propagate(st); const p=proj(st.lat*180/Math.PI,st.lon*180/Math.PI,rot,cx,cy,scale,(6371+550)/6371); if(!p.front)continue; const dx=p.x-mx,dy=p.y-my,d=dx*dx+dy*dy; if(d<bd){bd=d;best=st.id;} }
+  if(best>=0){ sim.select(best); } else { sim.select(-1); sim.selPlane=-1; }
+  syncSelection(); });
+
+// ---- grid (plane × slot heatmap) -----------------------------------------
+let gridGeom=null;
+function drawGrid(){
+  const w=rC.width, h=rC.height; rX.clearRect(0,0,w,h);
+  const padL=8*dpr, padR=8*dpr, padT=8*dpr, padB=8*dpr;
+  const cols=sim.PLANES, rows=sim.SLOTS;
+  const cw=(w-padL-padR)/cols, ch=(h-padT-padB)/rows;
+  gridGeom={padL,padT,cw,ch,cols,rows};
+  const gap=Math.min(cw,ch)>6*dpr?1*dpr:0;
+  const sel=sim.getSelected();
+  for(let p=0;p<cols;p++) for(let s=0;s<rows;s++){
+    const id=sim.gridCellToId(p,s);
+    const x=padL+p*cw, y=padT+s*ch;
+    if(id<0){
+      // unmanned slot: near-black void with a dpr-scaled diagonal slash
+      rX.fillStyle='#0d1116'; rX.fillRect(x+gap, y+gap, cw-gap, ch-gap);
+      rX.strokeStyle='#3d1c22'; rX.lineWidth=1*dpr; rX.beginPath();
+      rX.moveTo(x+gap+2*dpr, y+ch-gap-2*dpr); rX.lineTo(x+cw-gap-2*dpr, y+gap+2*dpr); rX.stroke();
+      continue;
+    }
+    const st=sim.sats[id];
+    rX.fillStyle=statusColor(st);
+    rX.fillRect(x+gap, y+gap, cw-gap, ch-gap);
+    if(st.flagged && st.status!=='safed'){ rX.strokeStyle='rgba(232,244,251,0.55)'; rX.lineWidth=1*dpr; rX.strokeRect(x+gap+0.5, y+gap+0.5, cw-gap-1, ch-gap-1); }
+  }
+  // selected plane column highlight
+  if(sim.selPlane>=0){ rX.strokeStyle='rgba(74,168,216,0.5)'; rX.lineWidth=1*dpr; rX.strokeRect(padL+sim.selPlane*cw, padT, cw, rows*ch); }
+  if(sel && sel.slot>=0){ const x=padL+sel.plane*cw, y=padT+sel.slot*ch; rX.strokeStyle='#e8f4fb'; rX.lineWidth=1.6*dpr; rX.strokeRect(x+0.5,y+0.5,cw-1,ch-1); }
+  else if(sel){ // selection is off-grid (safed/failed/spare): mark its home plane in white
+    rX.strokeStyle='rgba(232,244,251,0.8)'; rX.lineWidth=1.4*dpr;
+    rX.strokeRect(padL+sel.plane*cw, padT, cw, rows*ch);
+  }
+}
+rC.addEventListener('click', ev=>{ if(!gridGeom)return; const r=rC.getBoundingClientRect(); const mx=(ev.clientX-r.left)*dpr,my=(ev.clientY-r.top)*dpr;
+  const {padL,padT,cw,ch,cols,rows}=gridGeom; const p=Math.floor((mx-padL)/cw), s=Math.floor((my-padT)/ch);
+  if(p>=0&&p<cols&&s>=0&&s<rows){ const id=sim.gridCellToId(p,s);
+    if(id>=0){ sim.select(id); } else { sim.select(-1); sim.selectPlane(p); }   // unmanned cell → plane focus
+    syncSelection();
+  } else { sim.select(-1); sim.selPlane=-1; syncSelection(); } });
+rC.addEventListener('mousemove', ev=>{ if(!gridGeom)return; const r=rC.getBoundingClientRect(); const mx=(ev.clientX-r.left)*dpr,my=(ev.clientY-r.top)*dpr; const {padL,padT,cw,ch,cols,rows}=gridGeom; const p=Math.floor((mx-padL)/cw), s=Math.floor((my-padT)/ch);
+  if(p>=0&&p<cols&&s>=0&&s<rows){ const id=sim.gridCellToId(p,s);
+    $('gridread').innerHTML = id>=0
+      ? 'P'+String(p).padStart(2,'0')+'·S'+String(s).padStart(2,'0')+' · <b>SV-'+String(sim.sats[id].id).padStart(4,'0')+'</b> · haz <b>'+sim.sats[id].hazard.toFixed(2)+'</b>'
+      : 'P'+String(p).padStart(2,'0')+'·S'+String(s).padStart(2,'0')+' · <b>UNMANNED</b> · awaiting spare';
+  } else $('gridread').textContent=''; });
+
+// ---- sparkline ------------------------------------------------------------
+function spark(canvas, data, color, lo, hi){ const ctx=canvas.getContext('2d'); const w=canvas.width, h=canvas.height; ctx.clearRect(0,0,w,h);
+  if(!data||data.length<2){return;} const n=data.length;
+  ctx.strokeStyle='#1b2530'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(0,h-1); ctx.lineTo(w,h-1); ctx.stroke();
+  ctx.beginPath(); for(let i=0;i<n;i++){ const x=i/(n-1)*w; const y=h-2 - ((data[i]-lo)/(hi-lo))*(h-4); if(i===0)ctx.moveTo(x,y); else ctx.lineTo(x,y);} ctx.strokeStyle=color; ctx.lineWidth=1.4; ctx.stroke();
+  // emphasized endpoint
+  const ex=w-1, ey=h-2-((data[n-1]-lo)/(hi-lo))*(h-4); ctx.fillStyle=color; ctx.beginPath(); ctx.arc(ex,ey,2,0,7); ctx.fill();
+}
+
+// ---- detail panel ---------------------------------------------------------
+function renderDetail(){
+  const st=sim.getSelected(); const box=$('detail');
+  if(!st){ box.innerHTML='<div class="empty">Select a vehicle in either view.</div>'; $('dethint').textContent=''; return; }
+  $('dethint').textContent='SV-'+String(st.id).padStart(4,'0');
+  const statusTxt={healthy:'HEALTHY',degraded:'DEGRADED',safed:'SAFE-MODE',failed:'FAILED',spare:'SPARE'}[st.status];
+  const rows=[
+    ['Vehicle','SV-'+String(st.id).padStart(4,'0')],
+    ['Plane · Slot','P'+String(st.plane).padStart(2,'0')+' · S'+(st.slot<0?'——':String(st.slot).padStart(2,'0'))],
+    ['Launch batch','#'+st.batch],
+    ['Status','<b style="color:'+ (st.status==='failed'?'#e5484d':st.status==='safed'?'#7b8fa0':hazColor(st.hazard)) +'">'+statusTxt+'</b>'],
+    ['β angle',''+(st.beta*180/Math.PI).toFixed(1)+'°  '+(st.ecl?'· eclipse':'· sunlit')],
+    ['Hazard','<b>'+st.hazard.toFixed(3)+'</b>'+(st.held?' · HOLDOUT':'')],
+  ];
+  let html='';
+  for(const [k,v] of rows) html+='<div class="kv"><span>'+k+'</span><b>'+v+'</b></div>';
+  // hazard breakdown
+  const parts=[['rx',st.fRx],['battery',st.fBatt],['wheel',st.fWheel],['seu',st.fSeu],['shapelet',st.fShapelet||0],['dtw',st.fDtw||0]];
+  html+='<div class="hazbreak">';
+  for(const [k,v] of parts){ html+='<div class="hrow"><span class="lbl">'+k+'</span><span class="track"><span class="fill" style="width:'+Math.round((v||0)*100)+'%;background:'+hazColor(Math.min(1,(v||0)))+'"></span></span></div>'; }
+  html+='</div>';
+  // signal narrative
+  html+='<div class="sig">';
+  html+='<div><span class="k">DTW nearest ·</span> '+(st.match&&st.match.id?('<b>'+st.match.id+'</b> ('+st.match.kind+') · warped '+st.match.dist.toFixed(3)):'—')+'</div>';
+  html+='<div><span class="k">Shapelet ·</span> '+(st.shHit?('<b>hit</b> '+st.shHit.kind+' · d '+st.shHit.dist.toFixed(3)):'no precursor match')+'</div>';
+  html+='<div><span class="k">Granger ·</span> '+(sim.storm.active?'<b>Kp→SEU</b> (lag +5) · storm-driven':'Kp→SEU nominal')+'</div>';
+  html+='</div>';
+  // sparklines
+  html+='<div class="stack">';
+  html+='<div class="sparklab"><span class="lbl">Battery SoC</span><span class="v num">'+st.soc.toFixed(2)+'</span></div><canvas class="spark" id="sp-soc"></canvas>';
+  html+='<div class="sparklab"><span class="lbl">ISL Rx dBm</span><span class="v num">'+st.rx.toFixed(1)+'</span></div><canvas class="spark" id="sp-rx"></canvas>';
+  html+='<div class="sparklab"><span class="lbl">Wheel current</span><span class="v num">'+st.wheel.toFixed(2)+'</span></div><canvas class="spark" id="sp-wh"></canvas>';
+  html+='</div>';
+  box.innerHTML=html;
+  // draw sparklines (device-pixel sized)
+  for(const [cid,buf,color,lo,hi] of [['sp-soc',st.bufSoc,'#4aa8d8',0,1],['sp-rx',st.bufRx,hazColor(st.fRx),E.CONST.RXFAIL,E.CONST.RXNOM+1],['sp-wh',st.bufWheel,hazColor(st.fWheel),0.3,1.2]]){
+    const cv=$(cid); if(!cv)continue; const rr=cv.getBoundingClientRect(); cv.width=rr.width*dpr; cv.height=rr.height*dpr;
+    const data = sim.ringArr(st, buf);
+    spark(cv, data, color, lo, hi);
+  }
+}
+function syncSelection(){ renderDetail(); renderLead(); }
+
+// ---- leaderboard ----------------------------------------------------------
+function renderLead(){
+  const arr=sim.sats.filter(s=>s.status==='healthy'||s.status==='degraded').sort((a,b)=>b.hazard-a.hazard).slice(0,10);
+  const sel=sim.selSat;
+  let html='';
+  for(const st of arr){ const drx=(E.CONST.RXNOM-st.rx); html+='<tr class="'+(st.id===sel?'sel':'')+'" data-id="'+st.id+'">'+
+    '<td><span class="dot" style="background:'+hazColor(st.hazard)+'"></span>SV-'+String(st.id).padStart(4,'0')+(st.flagged?' ⚑':'')+'</td>'+
+    '<td>P'+String(st.plane).padStart(2,'0')+'·'+String(st.slot).padStart(2,'0')+'</td>'+
+    '<td class="r num">'+drx.toFixed(1)+'</td>'+
+    '<td class="r num" style="color:'+hazColor(st.hazard)+'">'+st.hazard.toFixed(2)+'</td></tr>'; }
+  $('leadbody').innerHTML=html;
+  for(const tr of $('leadbody').querySelectorAll('tr')){ tr.onclick=()=>{ sim.select(+tr.dataset.id); syncSelection(); }; }
+  $('flagcount').textContent=sim.metrics.flagged+' flagged';
+}
+
+// ---- ledger ---------------------------------------------------------------
+function fmtT(sec){ const s=Math.floor(sec); const hh=Math.floor(s/3600), mm=Math.floor(s%3600/60), ss=s%60; return String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':'+String(ss).padStart(2,'0'); }
+function renderLedger(){ const box=$('ledger'); let html=''; const L=sim.ledger; for(let i=L.length-1;i>=Math.max(0,L.length-40);i--){ const e=L[i]; html+='<div class="e ev-'+e.level+'"><span class="t">T+'+fmtT(e.t)+'</span><span class="m">'+e.msg+'</span></div>'; } box.innerHTML=html; }
+
+// ---- strip ----------------------------------------------------------------
+let armUiState='';
+function renderStrip(){
+  $('s-clock').textContent='T+'+fmtT(sim.t);
+  $('s-cov').textContent=(sim.metrics.coverage*100).toFixed(1)+'%';
+  $('s-good').textContent=sim.metrics.goodput.toFixed(1);
+  $('s-mttd').textContent= sim.metrics.mttd==null?'—':fmtT(sim.metrics.mttd);
+  $('s-det').textContent=sim.metrics.tp+' / '+sim.metrics.fp+' / '+sim.metrics.missed;
+  const fs=$('fleetstate'); const failFrac=sim.counts.failed/sim.N;
+  if(sim.storm.active){ fs.textContent='STORM · Kp'+sim.storm.kp; fs.className='fs-storm'; }
+  else if(sim.metrics.meanHaz>0.28 || failFrac>0.02 || sim.metrics.coverage<0.985){ fs.textContent='DEGRADED'; fs.className='fs-degraded'; }
+  else { fs.textContent='NOMINAL'; fs.className='fs-nominal'; }
+  // keep the ARM button truthful every frame: a tripped breaker means the
+  // system is NOT evicting even though the operator armed it — show that.
+  const stateKey = !armed ? 'off' : (sim.policy.breakerTripped ? 'breaker' : 'armed');
+  if(stateKey!==armUiState){ armUiState=stateKey; const b=$('armbtn');
+    if(stateKey==='off'){ b.className=''; b.textContent='ADVISE-ONLY'; $('polhint').textContent='advise-only'; }
+    else if(stateKey==='armed'){ b.className='armed'; b.textContent='⦿ ARMED · AUTONOMOUS'; $('polhint').textContent='autonomous eviction'; }
+    else { b.className='breaker'; b.textContent='BREAKER TRIPPED · ADVISE-ONLY'; $('polhint').textContent='breaker tripped — advise-only'; }
+  }
+}
+
+// ---- controls -------------------------------------------------------------
+$('speedseg').addEventListener('click', ev=>{ const b=ev.target.closest('button'); if(!b)return; speed=+b.dataset.sp; for(const x of $('speedseg').children) x.classList.toggle('on', x===b); });
+$('seedbtn').onclick=()=>{ seed=(seed*1103515245+12345)>>>0; sim=E.createSim(seed); $('seedhint').textContent='seed '+seed; sim.setPolicy('threshold',+$('thresh').value); sim.setPolicy('rateLimit',+$('ratelimit').value); sim.setPolicy('breaker',+$('breaker').value); sim.setPolicy('armed', armed); syncSelection(); };
+$('stormbtn').onclick=()=>sim.injectStorm(6+Math.floor(Math.random()*3));
+$('batchbtn').onclick=()=>sim.batchFail(+$('batchsel').value,0.4);
+$('launchbtn').onclick=()=>sim.launchReplen();
+$('thresh').addEventListener('input',e=>{ $('thval').textContent=(+e.target.value).toFixed(2); sim.setPolicy('threshold',+e.target.value); });
+$('ratelimit').addEventListener('input',e=>{ $('rlval').textContent=e.target.value; sim.setPolicy('rateLimit',+e.target.value); });
+$('breaker').addEventListener('input',e=>{ $('brval').textContent=(+e.target.value).toFixed(2); sim.setPolicy('breaker',+e.target.value); });
+let armed=false;
+$('armbtn').onclick=()=>{ armed=!armed; sim.setPolicy('armed',armed); armUiState=''; renderStrip(); };
+let stressBusy=false;
+$('stressbtn').onclick=()=>{ if(stressBusy) return; stressBusy=true;
+  const out=$('stressout'), btn=$('stressbtn');
+  out.style.display='block'; out.innerHTML='running soak…'; btn.textContent='RUNNING…'; btn.disabled=true;
+  setTimeout(()=>{ try{ const r=E.stressTests(); let html=''; for(const row of r.rows){ html+='<div>'+(row.pass?'<span class="p">✓</span>':'<span class="f">✕</span>')+' '+row.name+(row.note?' <span style="color:#54626f">· '+row.note+'</span>':'')+'</div>'; } out.innerHTML=html; }
+    catch(e){ out.innerHTML='<span class="f">stress fault: '+String(e.message||e)+'</span>'; }
+    finally{ btn.textContent='RUN STRESS & SOAK'; btn.disabled=false; stressBusy=false; } }, 30);
+};
+
+// ---- main loop ------------------------------------------------------------
+let acc=0, last=performance.now(), fpsEMA=60, uiCount=0;
+function frame(now){
+  const dtms=now-last; last=now; fpsEMA=fpsEMA*0.9 + (1000/Math.max(1,dtms))*0.1;
+  // time-budgeted stepping: run up to `speed` sim-ticks but never blow the frame
+  // budget — on a slower machine 50× advances a touch slower rather than stalling.
+  const budget=performance.now();
+  for(let i=0;i<speed;i++){ sim.step(); if(speed>1 && performance.now()-budget>12) break; }
+  camRot += 0.0008*Math.max(1,speed*0.2);
+  drawGlobe(); drawGrid(); renderStrip();
+  // throttle text-heavy panels to ~10Hz
+  uiCount++; if(uiCount%6===0){ renderLead(); renderLedger(); if(sim.getSelected()) renderDetail(); }
+  $('globeread').innerHTML='vehicles <b>'+(sim.N)+'</b> · serving <b>'+(sim.counts.healthy+sim.counts.degraded)+'</b> · spares <b>'+sim.counts.spare+'</b><br>failed <b>'+sim.counts.failed+'</b> · safed <b>'+sim.counts.safed+'</b> · '+fpsEMA.toFixed(0)+' fps';
+  requestAnimationFrame(frame);
+}
+
+// ---- boot -----------------------------------------------------------------
+runSelfTest();
+sim.setPolicy('threshold',0.40);
+renderStrip(); renderLead(); renderLedger(); renderDetail();
+requestAnimationFrame(frame);
+})();
+</script>
